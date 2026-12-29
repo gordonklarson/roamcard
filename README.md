@@ -42,10 +42,15 @@ In the inspector, choose **Add audio…** or **Add video…** to embed a browser
 - **Import** loads an exported JSON project.
 - **Next card** in Play is a quick way to visit every sample location.
 
+## License
+
+Roamcard is released under the **MIT No Attribution (MIT-0)** license, GitHub’s no-attribution MIT variant. See `LICENSE` for the full text.
+
 ## Files
 
 - `index.html` — the finished, self-contained app to open
 - `app.js` — readable source copy of the app script embedded in `index.html`
 - `README.md` — this guide
+- `LICENSE` — the MIT No Attribution (MIT-0) license
 
 The sample includes rectangular Arrival and Still Lake cards, a 180° Stone Circle, and a draggable 360° Observatory panorama.
