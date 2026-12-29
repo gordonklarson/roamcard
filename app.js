@@ -783,7 +783,38 @@ function sceneSvg(kind, panoramic) {
     if (!src) return;
     const audio = new Audio(src); audio.volume = .45; audio.play().catch(() => { });
   }
-  function playEventTone() {
+  function puzzleFeedback(message, success = true, audio = '') {
+    const scene = $('scene');
+    scene.classList.remove('event-flash', 'success', 'failure');
+    void scene.offsetWidth;
+    scene.classList.add('event-flash', success ? 'success' : 'failure');
+    setTimeout(() => scene.classList.remove('event-flash', 'success', 'failure'), 850);
+    showToast((success ? 'Success · ' : 'Locked · ') + message);
+    $('footerHint').textContent = (success ? 'Success · ' : 'Locked · ') + message;
+    if (audio) playHotspotAudio(audio); else playEventTone(success);
+  }
+  function hotspotLockReason(h) {
+    const state = ensureGameState();
+    if (h.requiresItem && state.selectedItem !== h.requiresItem) return 'select ' + h.requiresItem + ' in the inventory';
+    if (h.requiresFlag && !state.flags[h.requiresFlag]) return 'requires flag ' + h.requiresFlag;
+    return '';
+  }
+  function refreshHotspotFeedback() {
+    const loc = playerLocation(), layer = $('hotspotLayer');
+    if (!loc || !layer) return;
+    Array.from(layer.children).forEach((button, i) => {
+      const h = loc.hotspots[i]; if (!h) return;
+      const reason = hotspotLockReason(h);
+      button.classList.toggle('locked', !!reason);
+      button.classList.toggle('ready', !reason);
+      button.classList.toggle('event-hotspot', h.kind === 'event');
+      button.title = h.label + (reason ? ' · Locked: ' + reason : '');
+      button.setAttribute('aria-label', (i + 1) + '. ' + h.label + (reason ? ' (locked)' : ''));
+      const label = button.querySelector('.hotspot-label');
+      if (label) label.textContent = h.label + (reason ? ' · locked: ' + reason : '');
+    });
+  }
+  function playEventTone(success = true) {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) return;
     try {
@@ -792,24 +823,19 @@ function sceneSvg(kind, panoramic) {
       gain.gain.setValueAtTime(.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(.04, ctx.currentTime + .02);
       gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .22);
-      osc.frequency.setValueAtTime(440, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + .2);
+      osc.frequency.setValueAtTime(success ? 440 : 180, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(success ? 660 : 120, ctx.currentTime + .2);
       osc.start(); osc.stop(ctx.currentTime + .24); osc.onended = () => ctx.close();
     } catch (error) { }
   }
   function triggerHotspotEvent(loc, h) {
     const message = h.event || h.label || 'Location event';
-    showToast('Event · ' + message);
-    $('footerHint').textContent = 'Event · ' + message;
-    const scene = $('scene'); scene.classList.remove('event-flash'); void scene.offsetWidth; scene.classList.add('event-flash');
-    setTimeout(() => scene.classList.remove('event-flash'), 850);
+    puzzleFeedback('Event · ' + message, true, h.audio || '');
     document.dispatchEvent(new CustomEvent('roamcard:event', { detail: { location: loc.id, event: message, hotspot: h } }));
-    if (h.audio) playHotspotAudio(h.audio); else playEventTone();
-    setTimeout(() => { if (playerLocation() === loc) $('footerHint').textContent = 'Drag hotspots to adjust · click to travel or trigger events'; }, 1400);
   }
   function activateHotspot(loc, h) {
     if (!applyHotspotLogic(loc, h)) return;
-    if (h.audio) playHotspotAudio(h);
+    if (h.audio && h.kind !== 'event' && h.target) playHotspotAudio(h.audio);
     if (h.kind === 'event' || !h.target) { triggerHotspotEvent(loc, h); return; }
     const target = project.locations.find(l => l.id === h.target);
     if (target) goToLocation(target.id); else showToast('Choose a destination card in the inspector');
@@ -905,6 +931,7 @@ function sceneSvg(kind, panoramic) {
       button.addEventListener('pointercancel', () => { playerHotspotDrag = null; });
       $('hotspotLayer').appendChild(button);
     });
+    refreshHotspotFeedback();
   };
 
   // Panorama dragging moves the markers with the image; 360° markers wrap too.
@@ -992,15 +1019,12 @@ function sceneSvg(kind, panoramic) {
     }));
     const hint = $('footerHint');
     if (state.selectedItem && hint) hint.textContent = 'Using ' + state.selectedItem + ' · click a hotspot';
+    refreshHotspotFeedback();
   }
   function applyHotspotLogic(loc, h) {
     const state = ensureGameState();
-    if (h.requiresItem && state.selectedItem !== h.requiresItem) {
-      showToast('Locked · select ' + h.requiresItem + ' in the inventory'); return false;
-    }
-    if (h.requiresFlag && !state.flags[h.requiresFlag]) {
-      showToast('Locked · requires flag ' + h.requiresFlag); return false;
-    }
+    const reason = hotspotLockReason(h);
+    if (reason) { puzzleFeedback(reason, false); return false; }
     if (!h.giveItem && !h.setFlag && !h.consumeItem) return true;
     if (h.consumeItem && h.requiresItem) {
       state.inventory = state.inventory.filter(item => item !== h.requiresItem);
